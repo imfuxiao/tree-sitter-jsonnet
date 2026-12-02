@@ -3,7 +3,6 @@
 // and now here
 
 #include <wctype.h>
-#include <stdio.h>
 #include "tree_sitter/alloc.h"
 #include "tree_sitter/parser.h"
 
@@ -21,7 +20,6 @@ enum InsideNode {
 typedef struct {
   uint8_t inside_node;
   char ending_char;
-  uint8_t level_count;
 } Scanner;
 
 static inline void consume(TSLexer *lexer) { lexer->advance(lexer, false); }
@@ -45,36 +43,32 @@ static inline void skip_whitespaces(TSLexer *lexer) {
 static inline void reset_state(Scanner *scanner) {
   scanner->inside_node = INSIDE_NONE;
   scanner->ending_char = 0;
-  scanner->level_count = 0;
 }
 
 void *tree_sitter_jsonnet_external_scanner_create(void) {
-  Scanner *scanner = ts_calloc(1, sizeof(Scanner));
-  return scanner;
+  return ts_calloc(1, sizeof(Scanner));
 }
 
 void tree_sitter_jsonnet_external_scanner_destroy(void *payload) {
-  Scanner *scanner = (Scanner *)payload;
-  ts_free(scanner);
+  ts_free(payload);
 }
 
 unsigned tree_sitter_jsonnet_external_scanner_serialize(void *payload, char *buffer) {
   Scanner *scanner = (Scanner *)payload;
+  if (scanner == NULL) return 0;
   buffer[0] = (char)scanner->inside_node;
   buffer[1] = scanner->ending_char;
-  buffer[2] = (char)scanner->level_count;
-  return 3;
+  return 2;
 }
 
 void tree_sitter_jsonnet_external_scanner_deserialize(void *payload, const char *buffer, unsigned length) {
   Scanner *scanner = (Scanner *)payload;
+  if (scanner == NULL) return;
   reset_state(scanner);
   if (length == 0) return;
   scanner->inside_node = (uint8_t)buffer[0];
   if (length == 1) return;
   scanner->ending_char = buffer[1];
-  if (length == 2) return;
-  scanner->level_count = (uint8_t)buffer[2];
 }
 
 static bool scan_block_start(TSLexer *lexer) {
@@ -119,6 +113,7 @@ static bool scan_string_start(Scanner *scanner, TSLexer *lexer) {
 
   if (scan_block_start(lexer)) {
     scanner->inside_node = INSIDE_STRING;
+    scanner->ending_char = 0;
     return true;
   }
 
@@ -143,10 +138,11 @@ static bool scan_string_content(Scanner *scanner, TSLexer *lexer) {
   }
 
   while (lexer->lookahead != '\n' && lexer->lookahead != 0 && lexer->lookahead != scanner->ending_char) {
-    while (consume_char('\\', lexer) && consume_char('z', lexer)) continue;
-
-    if (lexer->lookahead == 0) {
-      return true;
+    if (consume_char('\\', lexer)) {
+      if (lexer->lookahead != '\n' && lexer->lookahead != 0) {
+        consume(lexer);
+      }
+      continue;
     }
 
     consume(lexer);
@@ -157,6 +153,11 @@ static bool scan_string_content(Scanner *scanner, TSLexer *lexer) {
 
 bool tree_sitter_jsonnet_external_scanner_scan(void *payload, TSLexer *lexer, const bool *valid_symbols) {
   Scanner *scanner = (Scanner *)payload;
+  if (scanner == NULL) return false;
+
+  if (valid_symbols[STRING_START] && valid_symbols[STRING_CONTENT] && valid_symbols[STRING_END]) {
+    return false;
+  }
 
   if (scanner->inside_node == INSIDE_STRING) {
     if (valid_symbols[STRING_END] && scan_string_end(scanner, lexer)) {

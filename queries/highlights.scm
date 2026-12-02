@@ -8,7 +8,6 @@
   (false)
 ] @constant.builtin
 (string) @string
-(escape_sequence) @constant.character.escape
 (number) @number
 
 ; Keywords
