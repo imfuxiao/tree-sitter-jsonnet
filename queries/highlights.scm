@@ -2,23 +2,24 @@
 (comment) @comment
 
 ; Literals
-(null) @constant.builtin
-(string) @string
-(number) @number
 [
+  (null)
   (true)
   (false)
-] @boolean
+] @constant.builtin
+(string) @string
+(escape_sequence) @constant.character.escape
+(number) @number
 
 ; Keywords
-"for" @repeat
+"for" @keyword.control
 "in" @keyword.operator
 "function" @keyword.function
 [
   "if"
   "then"
   "else"
-] @conditional
+] @keyword.control
 [
   (local)
   (tailstrict)
@@ -26,6 +27,10 @@
   "assert"
   "error"
 ] @keyword
+[
+  "import"
+  "importstr"
+] @keyword.import
 
 [
   (dollar)
@@ -75,90 +80,31 @@
 (field
   (fieldname) "+" @punctuation.special)
 
-; Imports
-[
-  (import)
-  (importstr)
-] @include
+; Properties & Fields
+(fieldname (id) @property)
+(fieldname (string) @property)
+(fieldaccess
+  last: (id) @property)
 
-; References
-
-; Make reference same color as parameter 
-; (may incur performance issues on big files)
-; Depends on locals.scm
-((id) @parameter.reference
- (#is? @parameter.reference parameter))
-
-((id) @function.reference
- (#is? @function.reference function))
-
-((id) @var.reference
- (#is? @var.reference var))
-((id) @define
- (#is? @var.reference var))
-
-; References do not apply to static field IDs
-; Workaround for `(#is-not? local)` not supported
-(fieldname (id) @field)
-(fieldname (string
-             (string_start) @text.strong
-             (string_content) @field
-             (string_end) @text.strong
-           ))
-
-; But it does apply if ID in an expression
-(fieldname
- ("["
-  (id) @parameter.reference
-  "]"
-  (#is? @parameter.reference parameter)))
-(fieldname
- ("["
-  (id) @define
-  "]"
-  (#is? @var.reference var)))
-
-; Functions
+; Functions & Parameters
 (field
   function: (fieldname (id) @function))
 (field
-  function: (fieldname
-              (string
-                (string_start) @text.strong
-                (string_content) @function
-                (string_end) @text.strong
-              )))
+  function: (fieldname (string) @function))
 (param
-  identifier: (id) @parameter)
+  identifier: (id) @variable.parameter)
 
-(bind (id) @define)
+(bind (id) @variable)
 (bind function: (id) @function)
 
-; Function call
+; Function calls
 (functioncall
   (fieldaccess
-    last: (id) @function.call
-  )?
+    last: (id) @function.call))
+(functioncall
   (fieldaccess_super
-    (id) @function.call
-  )?
-  (id)? @function.call
-  "("
-  (args
-    (named_argument
-      (id) @parameter
-    )
-  )?
-  ")"
-)
-
-; Emphasize implicit plus usage
-(implicit_plus
-  (_ "}"? @text.danger)
-  (object
-    "{" @text.danger
-  )
-)
-
-; ERROR
-(ERROR) @error
+    (id) @function.call))
+(functioncall
+  (id) @function.call)
+(named_argument
+  (id) @variable.parameter)
